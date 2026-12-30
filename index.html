@@ -112,7 +112,7 @@ const SKILLS = [
 const AUDIO_KEYS = [
   ["sharingan","Sharingan / Tomoe"],
   ["mangekyo","Mangekyō / Eterno / Rinnegan"],
-  ...SKILLS.map(s=>[s.id,s.name]),
+  ...SKILLS.map(s => [s.id, s.name]),
   ["futon","Bloqueo Fūton (Danzō)"],
   ["pain","Impacto / dolor (Danzō)"]
 ];
@@ -144,10 +144,11 @@ function openDB(){
       const db = e.target.result;
       if(!db.objectStoreNames.contains("kv")) db.createObjectStore("kv");
     };
-    r.onsuccess = ()=>res(r.result);
-    r.onerror = ()=>rej(r.error);
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
   });
 }
+
 async function dbSet(k,v){
   try{
     const db = await openDB();
@@ -155,25 +156,25 @@ async function dbSet(k,v){
     tx.objectStore("kv").put(v,k);
   }catch(_){}
 }
+
 async function dbGet(k){
   try{
     const db = await openDB();
     return await new Promise(res=>{
       const tx = db.transaction("kv","readonly");
       const req = tx.objectStore("kv").get(k);
-      req.onsuccess = ()=>res(req.result);
-      req.onerror = ()=>res(null);
+      req.onsuccess = () => res(req.result);
+      req.onerror = () => res(null);
     });
   }catch(_){ return null; }
 }
 
 function saveState(){
-  const copy = {
+  dbSet("state", {
     stageL:state.stageL, stageR:state.stageR, emoL:state.emoL, emoR:state.emoR,
     third:state.third, autoBand:state.autoBand, view:state.view, edo:state.edo,
     vol:state.vol, mute:state.mute, extraSec:state.extraSec, izanagi:state.izanagi
-  };
-  dbSet("state",copy);
+  });
 }
 
 function playTone(key,fallbackDur=1.0){
@@ -226,7 +227,7 @@ function startCountdown(totalSec,onDone){
   if(activeTimer) clearTimeout(activeTimer);
   if(countdownInt) clearInterval(countdownInt);
   const end = Date.now() + totalSec*1000;
-  const tick = ()=>{
+  const tick = () => {
     const rem = Math.max(0,(end-Date.now())/1000);
     document.getElementById("timerTxt").textContent = `Cuenta: ${rem.toFixed(1)} s`;
   };
@@ -266,3 +267,78 @@ function drawEye(cx,cy,stage,emos,idPrefix){
     inner += `<circle cx="${cx}" cy="${cy}" r="4.8" fill="#111"/>`;
   } else if(stage==="ms"||stage==="ems"){
     for(let i=0;i<3;i++){
+      inner += `<path d="M ${cx} ${cy} Q ${cx+16} ${cy-14} ${cx+6} ${cy-21} Q ${cx-2} ${cy-8} ${cx} ${cy}" fill="#111" transform="rotate(${i*120} ${cx} ${cy})"/>`;
+    }
+    if(stage==="ems"){
+      inner += `<circle cx="${cx}" cy="${cy}" r="15" fill="none" stroke="#111" stroke-width="2.2"/>`;
+    }
+    inner += `<circle cx="${cx}" cy="${cy}" r="4.5" fill="#c8102e"/>`;
+  } else if(isRinne){
+    [6,12,18].forEach(r => {
+      inner += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#1f1b2e" stroke-width="1.4"/>`;
+    });
+  } else {
+    inner += `<circle cx="${cx}" cy="${cy}" r="5.5" fill="#090d16"/>`;
+  }
+  const lid = `M ${cx-38} ${cy+2} Q ${cx} ${cy-18} ${cx+38} ${cy+1} Q ${cx} ${cy+16} ${cx-38} ${cy+2} Z`;
+  return `<defs><clipPath id="${clipId}"><path d="${lid}"/></clipPath></defs>
+    <path d="${lid}" fill="${sclera}" stroke="#111" stroke-width="3.2"/>
+    <g clip-path="url(#${clipId})">
+      <circle cx="${cx}" cy="${cy}" r="22" fill="${iris}" stroke="#111" stroke-width="1.5"/>
+      ${inner}
+      <circle cx="${cx-6}" cy="${cy-6}" r="2.6" fill="#fff" opacity="0.85"/>
+    </g>
+    <path d="M ${cx-39} ${cy+1} Q ${cx} ${cy-19} ${cx+39} ${cy}" fill="none" stroke="#111" stroke-width="4.2"/>
+    <path d="M ${cx-26} ${cy+15} L ${cx-36} ${cy+46}" stroke="#3b2f2f" stroke-width="2.2" opacity="0.7"/>`;
+}
+
+function render(){
+  const svg = document.getElementById("scene");
+  const showBand = !(state.third && state.autoBand);
+  const tsuku = state.activeSkill === "tsukuyomi";
+  const bg = tsuku ? "#2b050b" : "#141926";
+  let out = `<rect width="600" height="320" fill="${bg}"/>`;
+  if(tsuku){
+    out += `<circle cx="300" cy="110" r="82" fill="#e11d48" opacity="0.45"/>`;
+  }
+  if(state.view === "head"){
+    out += `<path d="M130 320 L150 95 Q300 18 450 95 L470 320 Z" fill="#f1d5c4" stroke="#111" stroke-width="3"/>`;
+    out += `<path d="M135 120 Q200 40 300 48 Q400 40 465 120 L452 210 L432 130 L300 92 L168 130 L148 210 Z" fill="#11131a"/>`;
+    if(showBand){
+      out += `<rect x="148" y="64" width="304" height="44" rx="8" fill="#1e293b"/>`;
+      out += `<rect x="225" y="70" width="150" height="32" rx="5" fill="#94a3b8" stroke="#0f172a" stroke-width="2"/>`;
+      out += `<line x1="238" y1="86" x2="362" y2="86" stroke="#111" stroke-width="3"/>`;
+    }
+    if(state.third){
+      out += `<circle cx="300" cy="86" r="19" fill="#c8102e" stroke="#111" stroke-width="2.5"/>`;
+      [7,13].forEach(r => {
+        out += `<circle cx="300" cy="86" r="${r}" fill="none" stroke="#111" stroke-width="1"/>`;
+      });
+    }
+    out += drawEye(225,176,state.stageL,state.emoL,"L");
+    out += drawEye(375,176,state.stageR,state.emoR,"R");
+    out += `<path d="M294 218 L288 258 Q300 266 312 258" fill="none" stroke="#a67c68" stroke-width="2.4"/>`;
+  } else {
+    out += `<g id="itachi-body">`;
+    out += `<circle cx="155" cy="95" r="28" fill="#f1d5c4" stroke="#111" stroke-width="2.5"/>`;
+    if(state.third){
+      out += `<circle cx="155" cy="82" r="7" fill="#c8102e" stroke="#111" stroke-width="1.5"/>`;
+    }
+    out += `<path d="M110 295 L125 128 L185 128 L205 295 Z" fill="#11131a" stroke="#ef4444" stroke-width="2"/>`;
+    out += `<circle cx="145" cy="185" r="12" fill="#dc2626" stroke="#fff" stroke-width="1.5"/>`;
+    out += `<circle cx="172" cy="235" r="10" fill="#dc2626" stroke="#fff" stroke-width="1.5"/>`;
+    out += `</g>`;
+    out += `<g id="danzo-body">`;
+    out += `<circle cx="445" cy="100" r="27" fill="#e7c6b3" stroke="#111" stroke-width="2.5"/>`;
+    out += `<rect x="424" y="88" width="24" height="12" fill="#f8fafc" stroke="#475569"/>`;
+    out += `<path d="M405 295 L418 132 L472 132 L486 295 Z" fill="#334155" stroke="#0f172a" stroke-width="2"/>`;
+    if(state.activeSkill && state.blocked){
+      out += `<circle cx="400" cy="180" r="46" fill="none" stroke="#4ade80" stroke-width="5" stroke-dasharray="12 6"/>`;
+    }
+    out += `</g>`;
+    if(state.activeSkill){
+      out += `<line x1="178" y1="120" x2="420" y2="155" stroke="#ef4444" stroke-width="6" opacity="0.85"/>`;
+    }
+  }
+  svg.innerHTML = out;
+  document.getElementById("btnThird").textContent = `Tercer ojo (Madara): ${state.third?"ON":"OFF"}`;
