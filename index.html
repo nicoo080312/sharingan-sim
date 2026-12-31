@@ -374,7 +374,191 @@ function render() {
     if (state.third) {
       out += `<circle cx="155" cy="82" r="7" fill="#c8102e" stroke="#111" stroke-width="1.5"/>`;
     }
-    out += `<path d="M110 295 L125 128 L185 128 L205 295 Z" fill="#11131a" stroke="#ef4444" stroke-width="2"/>`;
+        out += `<path d="M110 295 L125 128 L185 128 L205 295 Z" fill="#11131a" stroke="#ef4444" stroke-width="2"/>`;
+    out += `<circle cx="145" cy="185" r="12" fill="#dc2626" stroke="#fff" stroke-width="1.5"/>`;
+    out += `<circle cx="172" cy="235" r="10" fill="#dc2626" stroke="#fff" stroke-width="1.5"/>`;
+    out += `</g>`;
+    out += `<g id="danzo-body">`;
+    out += `<circle cx="445" cy="100" r="27" fill="#e7c6b3" stroke="#111" stroke-width="2.5"/>`;
+    out += `<rect x="424" y="88" width="24" height="12" fill="#f8fafc" stroke="#475569"/>`;
+    out += `<path d="M405 295 L418 132 L472 132 L486 295 Z" fill="#334155" stroke="#0f172a" stroke-width="2"/>`;
+    if (state.activeSkill && state.blocked) {
+      out += `<circle cx="400" cy="180" r="46" fill="none" stroke="#4ade80" stroke-width="5" stroke-dasharray="12 6"/>`;
+    }
+    out += `</g>`;
+    if (state.activeSkill) {
+      out += `<line x1="178" y1="120" x2="420" y2="155" stroke="#ef4444" stroke-width="6" opacity="0.85"/>`;
+    }
+  }
+  svg.innerHTML = out;
+  document.getElementById("btnThird").textContent = "Tercer ojo (Madara): " + (state.third ? "ON" : "OFF");
+  document.getElementById("btnAutoBand").textContent = "Quitar banda con 3er ojo: " + (state.autoBand ? "ON" : "OFF");
+  document.getElementById("btnView").textContent = "Vista: " + (state.view === "head" ? "Solo cabeza" : "Cuerpo completo");
+  document.getElementById("btnEdo").textContent = "Edo Tensei: " + (state.edo ? "ON" : "OFF");
+  document.getElementById("btnMute").textContent = "Sonido: " + (state.mute ? "OFF" : "ON");
+  document.getElementById("izanagiTxt").textContent = "Izanagi Danzō: " + state.izanagi;
+}
+
+function buildUI() {
+  const emoBox = document.getElementById("emoBox");
+  emoBox.innerHTML = "";
+  Array.of("L", "R").forEach(side => {
+    const arr = side === "L" ? state.emoL : state.emoR;
+    for (let i = 0; i < 3; i++) {
+      const lbl = document.createElement("label");
+      lbl.textContent = "Tomoe " + (i + 1) + " (" + (side === "L" ? "Izq" : "Der") + ")";
+      const sel = document.createElement("select");
+      EMOTIONS.forEach(em => {
+        const o = document.createElement("option");
+        o.value = em;
+        o.textContent = em;
+        if (arr.at(i) === em) o.selected = true;
+        sel.appendChild(o);
+      });
+      sel.onchange = () => {
+        arr.splice(i, 1, sel.value);
+        saveState();
+        render();
+      };
+      lbl.appendChild(sel);
+      emoBox.appendChild(lbl);
+    }
+  });
+
+  const skillsRow = document.getElementById("skillsRow");
+  skillsRow.innerHTML = "";
+  SKILLS.forEach(sk => {
+    const b = document.createElement("button");
+    b.textContent = sk.name;
+    b.onclick = () => {
+      clearActive();
+      state.view = "body";
+      state.activeSkill = sk.id;
+      state.blocked = Math.random() < sk.block;
+      const dur = playTone(sk.id, sk.defDur) + Number(state.extraSec || 0);
+      if (state.blocked) {
+        playTone("futon", 0.6);
+        document.getElementById("statusTxt").textContent = sk.name + ": Danzō bloqueó (Fūton)";
+        addLog(sk.name + " → bloqueado por Danzō (" + Math.round(sk.block * 100) + "%)");
+      } else {
+        playTone("pain", 0.6);
+        if (state.izanagi > 0) state.izanagi--;
+        document.getElementById("statusTxt").textContent = sk.name + ": impactó a Danzō";
+        addLog(sk.name + " → impacto (Izanagi: " + state.izanagi + ")");
+      }
+      saveState();
+      render();
+      startCountdown(dur, () => {
+        document.getElementById("statusTxt").textContent = "Listo";
+        clearActive();
+      });
+    };
+    skillsRow.appendChild(b);
+  });
+
+  const slots = document.getElementById("audioSlots");
+  slots.innerHTML = "";
+  AUDIO_KEYS.forEach(pair => {
+    const key = pair.at(0);
+    const title = pair.at(1);
+    const row = document.createElement("div");
+    row.className = "slot";
+    const span = document.createElement("span");
+    span.textContent = title;
+    const inp = document.createElement("input");
+    inp.type = "file";
+    inp.accept = "audio/*";
+    inp.onchange = async () => {
+      const f = inp.files ? inp.files.item(0) : null;
+      if (!f) return;
+      ensureCtx();
+      const buf = await f.arrayBuffer();
+      const rec = { name: f.name, type: f.type, data: buf };
+      await dbSet("audio_" + key, rec);
+      await loadAudioFromRecord(key, rec);
+      addLog("Audio guardado: " + title);
+    };
+    row.append(span, inp);
+    slots.appendChild(row);
+  });
+}
+
+async function loadAudioFromRecord(key, rec) {
+  try {
+    ensureCtx();
+    const copy = rec.data.slice(0);
+    const decoded = await audioCtx.decodeAudioData(copy);
+    customAudio.set(key, { buffer: decoded, duration: decoded.duration });
+  } catch (_) {
+    const blob = new Blob(Array.of(rec.data), { type: rec.type || "audio/mpeg" });
+    customAudio.set(key, { url: URL.createObjectURL(blob), duration: 2 });
+  }
+}
+
+document.getElementById("stageL").onchange = e => {
+  state.stageL = e.target.value;
+  playTone(state.stageL.startsWith("t") ? "sharingan" : "mangekyo", 0.8);
+  saveState();
+  render();
+};
+document.getElementById("stageR").onchange = e => {
+  state.stageR = e.target.value;
+  playTone(state.stageR.startsWith("t") ? "sharingan" : "mangekyo", 0.8);
+  saveState();
+  render();
+};
+document.getElementById("btnThird").onclick = () => { state.third = !state.third; saveState(); render(); };
+document.getElementById("btnAutoBand").onclick = () => { state.autoBand = !state.autoBand; saveState(); render(); };
+document.getElementById("btnView").onclick = () => { state.view = state.view === "head" ? "body" : "head"; saveState(); render(); };
+document.getElementById("btnEdo").onclick = () => { state.edo = !state.edo; saveState(); render(); };
+document.getElementById("btnMute").onclick = () => { state.mute = !state.mute; saveState(); render(); };
+document.getElementById("vol").oninput = e => { state.vol = Number(e.target.value); saveState(); };
+document.getElementById("extraSec").oninput = e => { state.extraSec = Number(e.target.value); saveState(); };
+document.getElementById("btnReset").onclick = () => {
+  state.izanagi = 10;
+  saveState();
+  render();
+  addLog("Izanagi reiniciado a 10");
+};
+
+document.getElementById("btnSeq").onclick = () => {
+  if (state.seqRunning) return;
+  const steps = Array.of("normal", "t1", "t2", "t3", "ms", "ems", "rinnegan");
+  let idx = 0;
+  state.seqRunning = true;
+  const next = () => {
+    if (idx >= steps.length) {
+      state.seqRunning = false;
+      return;
+    }
+    const step = steps.at(idx++);
+    state.stageL = step;
+    state.stageR = step;
+    document.getElementById("stageL").value = step;
+    document.getElementById("stageR").value = step;
+    const d = playTone(step.startsWith("t") ? "sharingan" : "mangekyo", 0.7) + Number(state.extraSec || 0);
+    render();
+    startCountdown(d, next);
+  };
+  next();
+};
+
+(async function init() {
+  const saved = await dbGet("state");
+  if (saved) Object.assign(state, saved);
+  document.getElementById("stageL").value = state.stageL;
+  document.getElementById("stageR").value = state.stageR;
+  document.getElementById("vol").value = state.vol;
+  document.getElementById("extraSec").value = state.extraSec;
+  for (const pair of AUDIO_KEYS) {
+    const k = pair.at(0);
+    const rec = await dbGet("audio_" + k);
+    if (rec) await loadAudioFromRecord(k, rec);
+  }
+  buildUI();
+  render();
+})();
+
     </script>
 </body>
 </html>
