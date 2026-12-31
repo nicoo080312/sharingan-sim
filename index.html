@@ -93,7 +93,10 @@
   <h2>Historial</h2>
   <div class="log" id="log"></div>
 </div>
-
+<script>
+window.onerror = (m, s, l) => { document.getElementById("statusTxt").textContent = "L" + l + ": " + m; };
+</script>
+  
 <script>
   window.onerror = (m, s, l) => { document.getElementById("statusTxt").textContent = "ERROR L" + l + ": " + m; };
   
