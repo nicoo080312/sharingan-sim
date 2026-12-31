@@ -95,94 +95,129 @@
 </div>
 
 <script>
-const EMOTIONS = ["amor","tristeza","odio","odio contenido","pérdida","miedo"];
-const EMO_COLOR = {
-  "amor":"#ff4d6d","tristeza":"#60a5fa","odio":"#dc2626",
-  "odio contenido":"#7f1d1d","pérdida":"#94a3b8","miedo":"#c084fc"
-};
-const SKILLS = [
-  {id:"tsukuyomi",name:"Tsukuyomi",block:0.05,defDur:2.2},
-  {id:"amaterasu",name:"Amaterasu",block:0.15,defDur:2.6},
-  {id:"cuervos",name:"Cuervos",block:0.45,defDur:1.8},
-  {id:"susanoo",name:"Susanoo",block:0.20,defDur:3.2},
-  {id:"katon",name:"Katon Gōkakyū",block:0.60,defDur:2.4},
-  {id:"yasaka",name:"Yasaka Magatama",block:0.35,defDur:2.2},
-  {id:"izanami",name:"Izanami",block:0.05,defDur:2.8}
-];
-const AUDIO_KEYS = [
-  ["sharingan","Sharingan / Tomoe"],
-  ["mangekyo","Mangekyō / Eterno / Rinnegan"],
-  ...SKILLS.map(s => [s.id, s.name]),
-  ["futon","Bloqueo Fūton (Danzō)"],
-  ["pain","Impacto / dolor (Danzō)"]
-];
+const EMOTIONS = Array.of("amor", "tristeza", "odio", "odio contenido", "pérdida", "miedo");
+const EMO_COLOR = new Map(Array.of(
+  Array.of("amor", "#ff4d6d"),
+  Array.of("tristeza", "#60a5fa"),
+  Array.of("odio", "#dc2626"),
+  Array.of("odio contenido", "#7f1d1d"),
+  Array.of("pérdida", "#94a3b8"),
+  Array.of("miedo", "#c084fc")
+));
+const SKILLS = Array.of(
+  { id: "tsukuyomi", name: "Tsukuyomi", block: 0.05, defDur: 2.2 },
+  { id: "amaterasu", name: "Amaterasu", block: 0.15, defDur: 2.6 },
+  { id: "cuervos", name: "Cuervos", block: 0.45, defDur: 1.8 },
+  { id: "susanoo", name: "Susanoo", block: 0.20, defDur: 3.2 },
+  { id: "katon", name: "Katon Gōkakyū", block: 0.60, defDur: 2.4 },
+  { id: "yasaka", name: "Yasaka Magatama", block: 0.35, defDur: 2.2 },
+  { id: "izanami", name: "Izanami", block: 0.05, defDur: 2.8 }
+);
+const AUDIO_KEYS = Array.of(
+  Array.of("sharingan", "Sharingan / Tomoe"),
+  Array.of("mangekyo", "Mangekyō / Eterno / Rinnegan"),
+  Array.of("tsukuyomi", "Tsukuyomi"),
+  Array.of("amaterasu", "Amaterasu"),
+  Array.of("cuervos", "Cuervos"),
+  Array.of("susanoo", "Susanoo"),
+  Array.of("katon", "Katon Gōkakyū"),
+  Array.of("yasaka", "Yasaka Magatama"),
+  Array.of("izanami", "Izanami"),
+  Array.of("futon", "Bloqueo Fūton (Danzō)"),
+  Array.of("pain", "Impacto / dolor (Danzō)")
+);
 
 const state = {
-  stageL:"t3", stageR:"t3",
-  emoL:["amor","tristeza","odio contenido"],
-  emoR:["pérdida","odio","amor"],
-  third:false, autoBand:true, view:"head", edo:false,
-  vol:0.8, mute:false, extraSec:1, izanagi:10,
-  activeSkill:null, blocked:false, seqRunning:false
+  stageL: "t3",
+  stageR: "t3",
+  emoL: Array.of("amor", "tristeza", "odio contenido"),
+  emoR: Array.of("pérdida", "odio", "amor"),
+  third: false,
+  autoBand: true,
+  view: "head",
+  edo: false,
+  vol: 0.8,
+  mute: false,
+  extraSec: 1,
+  izanagi: 10,
+  activeSkill: null,
+  blocked: false,
+  seqRunning: false
 };
 
 let audioCtx = null;
-const customAudio = {};
+const customAudio = new Map();
 let activeTimer = null;
 let countdownInt = null;
 let activeHtmlAudio = null;
 
-function ensureCtx(){
-  if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  if(audioCtx.state === "suspended") audioCtx.resume();
+function ensureCtx() {
+  if (!audioCtx) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (Ctx) audioCtx = new Ctx();
+  }
+  if (audioCtx && audioCtx.state === "suspended") {
+    audioCtx.resume().catch(() => {});
+  }
 }
 
-function openDB(){
-  return new Promise((res,rej)=>{
-    const r = indexedDB.open("sharinganSimDB",1);
+function openDB() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open("sharinganSimDB", 1);
     r.onupgradeneeded = e => {
       const db = e.target.result;
-      if(!db.objectStoreNames.contains("kv")) db.createObjectStore("kv");
+      if (!db.objectStoreNames.contains("kv")) db.createObjectStore("kv");
     };
     r.onsuccess = () => res(r.result);
     r.onerror = () => rej(r.error);
   });
 }
 
-async function dbSet(k,v){
-  try{
+async function dbSet(k, v) {
+  try {
     const db = await openDB();
-    const tx = db.transaction("kv","readwrite");
-    tx.objectStore("kv").put(v,k);
-  }catch(_){}
+    const tx = db.transaction("kv", "readwrite");
+    tx.objectStore("kv").put(v, k);
+  } catch (_) {}
 }
 
-async function dbGet(k){
-  try{
+async function dbGet(k) {
+  try {
     const db = await openDB();
-    return await new Promise(res=>{
-      const tx = db.transaction("kv","readonly");
+    return await new Promise(res => {
+      const tx = db.transaction("kv", "readonly");
       const req = tx.objectStore("kv").get(k);
       req.onsuccess = () => res(req.result);
       req.onerror = () => res(null);
     });
-  }catch(_){ return null; }
+  } catch (_) {
+    return null;
+  }
 }
 
-function saveState(){
+function saveState() {
   dbSet("state", {
-    stageL:state.stageL, stageR:state.stageR, emoL:state.emoL, emoR:state.emoR,
-    third:state.third, autoBand:state.autoBand, view:state.view, edo:state.edo,
-    vol:state.vol, mute:state.mute, extraSec:state.extraSec, izanagi:state.izanagi
+    stageL: state.stageL,
+    stageR: state.stageR,
+    emoL: state.emoL,
+    emoR: state.emoR,
+    third: state.third,
+    autoBand: state.autoBand,
+    view: state.view,
+    edo: state.edo,
+    vol: state.vol,
+    mute: state.mute,
+    extraSec: state.extraSec,
+    izanagi: state.izanagi
   });
 }
 
-function playTone(key,fallbackDur=1.0){
-  if(state.mute) return fallbackDur;
+function playTone(key, fallbackDur = 1.0) {
+  if (state.mute) return fallbackDur;
   ensureCtx();
-  const entry = customAudio[key];
-  if(entry){
-    if(entry.buffer){
+  const entry = customAudio.get(key);
+  if (entry) {
+    if (entry.buffer && audioCtx) {
       const src = audioCtx.createBufferSource();
       const g = audioCtx.createGain();
       g.gain.value = state.vol;
@@ -191,154 +226,147 @@ function playTone(key,fallbackDur=1.0){
       src.start();
       return entry.buffer.duration || fallbackDur;
     }
-    if(entry.url){
-      if(activeHtmlAudio){ activeHtmlAudio.pause(); activeHtmlAudio.currentTime = 0; }
+    if (entry.url) {
+      if (activeHtmlAudio) {
+        activeHtmlAudio.pause();
+        activeHtmlAudio.currentTime = 0;
+      }
       const a = new Audio(entry.url);
       a.volume = state.vol;
       activeHtmlAudio = a;
-      a.play().catch(()=>{});
+      a.play().catch(() => {});
       return entry.duration || fallbackDur;
     }
   }
+  if (!audioCtx) return fallbackDur;
   const o = audioCtx.createOscillator();
   const g = audioCtx.createGain();
-  const base = key==="futon"?520 : key==="pain"?130 : key==="mangekyo"?660 : 340;
-  o.type = key==="futon"?"triangle":"sawtooth";
-  o.frequency.setValueAtTime(base,audioCtx.currentTime);
-  o.frequency.exponentialRampToValueAtTime(key==="pain"?75:base*1.45,audioCtx.currentTime+0.32);
-  g.gain.setValueAtTime(state.vol*0.18,audioCtx.currentTime);
-  g.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+0.42);
+  const base = key === "futon" ? 520 : key === "pain" ? 130 : key === "mangekyo" ? 660 : 340;
+  o.type = key === "futon" ? "triangle" : "sawtooth";
+  o.frequency.setValueAtTime(base, audioCtx.currentTime);
+  o.frequency.exponentialRampToValueAtTime(key === "pain" ? 75 : base * 1.45, audioCtx.currentTime + 0.32);
+  g.gain.setValueAtTime(state.vol * 0.18, audioCtx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.42);
   o.connect(g).connect(audioCtx.destination);
   o.start();
-  o.stop(audioCtx.currentTime+0.44);
+  o.stop(audioCtx.currentTime + 0.44);
   return fallbackDur;
 }
 
-function clearActive(){
-  if(activeTimer){ clearTimeout(activeTimer); activeTimer = null; }
-  if(countdownInt){ clearInterval(countdownInt); countdownInt = null; }
+function clearActive() {
+  if (activeTimer) {
+    clearTimeout(activeTimer);
+    activeTimer = null;
+  }
+  if (countdownInt) {
+    clearInterval(countdownInt);
+    countdownInt = null;
+  }
   state.activeSkill = null;
   state.blocked = false;
   document.getElementById("timerTxt").textContent = "Cuenta: --";
   render();
 }
 
-function startCountdown(totalSec,onDone){
-  if(activeTimer) clearTimeout(activeTimer);
-  if(countdownInt) clearInterval(countdownInt);
-  const end = Date.now() + totalSec*1000;
+function startCountdown(totalSec, onDone) {
+  if (activeTimer) clearTimeout(activeTimer);
+  if (countdownInt) clearInterval(countdownInt);
+  const end = Date.now() + totalSec * 1000;
   const tick = () => {
-    const rem = Math.max(0,(end-Date.now())/1000);
-    document.getElementById("timerTxt").textContent = `Cuenta: ${rem.toFixed(1)} s`;
+    const rem = Math.max(0, (end - Date.now()) / 1000);
+    document.getElementById("timerTxt").textContent = "Cuenta: " + rem.toFixed(1) + " s";
   };
   tick();
-  countdownInt = setInterval(tick,100);
-  activeTimer = setTimeout(()=>{
+  countdownInt = setInterval(tick, 100);
+  activeTimer = setTimeout(() => {
     clearInterval(countdownInt);
     countdownInt = null;
     activeTimer = null;
     onDone();
-  },totalSec*1000);
+  }, totalSec * 1000);
 }
 
-function addLog(msg){
+function addLog(msg) {
   const el = document.getElementById("log");
   const d = document.createElement("div");
   d.textContent = msg;
   el.prepend(d);
 }
 
-function drawEye(cx,cy,stage,emos,idPrefix){
-  const clipId = `clip-${idPrefix}`;
+function drawEye(cx, cy, stage, emos, idPrefix) {
+  const clipId = "clip-" + idPrefix;
   const sclera = state.edo ? "#1f2430" : "#f8fafc";
   const isRinne = stage === "rinnegan";
-  const iris = stage==="normal" ? "#1e293b" : isRinne ? "#c4b5fd" : "#c8102e";
+  const iris = stage === "normal" ? "#1e293b" : isRinne ? "#c4b5fd" : "#c8102e";
   let inner = "";
-  if(stage==="t1"||stage==="t2"||stage==="t3"){
-    const n = Number(stage[1]);
+  if (stage === "t1" || stage === "t2" || stage === "t3") {
+    const n = Number(stage.charAt(1));
     inner += `<circle cx="${cx}" cy="${cy}" r="14" fill="none" stroke="#111" stroke-width="1.4"/>`;
-    for(let i=0;i<n;i++){
-      const ang = (i*360/n - 90) * Math.PI/180;
-      const tx = cx + Math.cos(ang)*14;
-      const ty = cy + Math.sin(ang)*14;
-      const col = EMO_COLOR[emos[i]] || "#111";
+    for (let i = 0; i < n; i++) {
+      const ang = (i * 360 / n - 90) * Math.PI / 180;
+      const tx = cx + Math.cos(ang) * 14;
+      const ty = cy + Math.sin(ang) * 14;
+      const col = EMO_COLOR.get(emos.at(i)) || "#111";
       inner += `<circle cx="${tx}" cy="${ty}" r="3.4" fill="#111" stroke="${col}" stroke-width="1.2"/>`;
     }
     inner += `<circle cx="${cx}" cy="${cy}" r="4.8" fill="#111"/>`;
-  } else if(stage==="ms"||stage==="ems"){
-    for(let i=0;i<3;i++){
-      inner += `<path d="M ${cx} ${cy} Q ${cx+16} ${cy-14} ${cx+6} ${cy-21} Q ${cx-2} ${cy-8} ${cx} ${cy}" fill="#111" transform="rotate(${i*120} ${cx} ${cy})"/>`;
+  } else if (stage === "ms" || stage === "ems") {
+    for (let i = 0; i < 3; i++) {
+      inner += `<path d="M ${cx} ${cy} Q ${cx + 16} ${cy - 14} ${cx + 6} ${cy - 21} Q ${cx - 2} ${cy - 8} ${cx} ${cy}" fill="#111" transform="rotate(${i * 120} ${cx} ${cy})"/>`;
     }
-    if(stage==="ems"){
+    if (stage === "ems") {
       inner += `<circle cx="${cx}" cy="${cy}" r="15" fill="none" stroke="#111" stroke-width="2.2"/>`;
     }
     inner += `<circle cx="${cx}" cy="${cy}" r="4.5" fill="#c8102e"/>`;
-  } else if(isRinne){
-    [6,12,18].forEach(r => {
+  } else if (isRinne) {
+    Array.of(6, 12, 18).forEach(r => {
       inner += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="#1f1b2e" stroke-width="1.4"/>`;
     });
   } else {
     inner += `<circle cx="${cx}" cy="${cy}" r="5.5" fill="#090d16"/>`;
   }
-  const lid = `M ${cx-38} ${cy+2} Q ${cx} ${cy-18} ${cx+38} ${cy+1} Q ${cx} ${cy+16} ${cx-38} ${cy+2} Z`;
+  const lid = `M ${cx - 38} ${cy + 2} Q ${cx} ${cy - 18} ${cx + 38} ${cy + 1} Q ${cx} ${cy + 16} ${cx - 38} ${cy + 2} Z`;
   return `<defs><clipPath id="${clipId}"><path d="${lid}"/></clipPath></defs>
     <path d="${lid}" fill="${sclera}" stroke="#111" stroke-width="3.2"/>
     <g clip-path="url(#${clipId})">
       <circle cx="${cx}" cy="${cy}" r="22" fill="${iris}" stroke="#111" stroke-width="1.5"/>
       ${inner}
-      <circle cx="${cx-6}" cy="${cy-6}" r="2.6" fill="#fff" opacity="0.85"/>
+      <circle cx="${cx - 6}" cy="${cy - 6}" r="2.6" fill="#fff" opacity="0.85"/>
     </g>
-    <path d="M ${cx-39} ${cy+1} Q ${cx} ${cy-19} ${cx+39} ${cy}" fill="none" stroke="#111" stroke-width="4.2"/>
-    <path d="M ${cx-26} ${cy+15} L ${cx-36} ${cy+46}" stroke="#3b2f2f" stroke-width="2.2" opacity="0.7"/>`;
+    <path d="M ${cx - 39} ${cy + 1} Q ${cx} ${cy - 19} ${cx + 39} ${cy}" fill="none" stroke="#111" stroke-width="4.2"/>
+    <path d="M ${cx - 26} ${cy + 15} L ${cx - 36} ${cy + 46}" stroke="#3b2f2f" stroke-width="2.2" opacity="0.7"/>`;
 }
 
-function render(){
+function render() {
   const svg = document.getElementById("scene");
   const showBand = !(state.third && state.autoBand);
   const tsuku = state.activeSkill === "tsukuyomi";
   const bg = tsuku ? "#2b050b" : "#141926";
   let out = `<rect width="600" height="320" fill="${bg}"/>`;
-  if(tsuku){
+  if (tsuku) {
     out += `<circle cx="300" cy="110" r="82" fill="#e11d48" opacity="0.45"/>`;
   }
-  if(state.view === "head"){
+  if (state.view === "head") {
     out += `<path d="M130 320 L150 95 Q300 18 450 95 L470 320 Z" fill="#f1d5c4" stroke="#111" stroke-width="3"/>`;
     out += `<path d="M135 120 Q200 40 300 48 Q400 40 465 120 L452 210 L432 130 L300 92 L168 130 L148 210 Z" fill="#11131a"/>`;
-    if(showBand){
+    if (showBand) {
       out += `<rect x="148" y="64" width="304" height="44" rx="8" fill="#1e293b"/>`;
       out += `<rect x="225" y="70" width="150" height="32" rx="5" fill="#94a3b8" stroke="#0f172a" stroke-width="2"/>`;
       out += `<line x1="238" y1="86" x2="362" y2="86" stroke="#111" stroke-width="3"/>`;
     }
-    if(state.third){
+    if (state.third) {
       out += `<circle cx="300" cy="86" r="19" fill="#c8102e" stroke="#111" stroke-width="2.5"/>`;
-      [7,13].forEach(r => {
+      Array.of(7, 13).forEach(r => {
         out += `<circle cx="300" cy="86" r="${r}" fill="none" stroke="#111" stroke-width="1"/>`;
       });
     }
-    out += drawEye(225,176,state.stageL,state.emoL,"L");
-    out += drawEye(375,176,state.stageR,state.emoR,"R");
+    out += drawEye(225, 176, state.stageL, state.emoL, "L");
+    out += drawEye(375, 176, state.stageR, state.emoR, "R");
     out += `<path d="M294 218 L288 258 Q300 266 312 258" fill="none" stroke="#a67c68" stroke-width="2.4"/>`;
   } else {
     out += `<g id="itachi-body">`;
     out += `<circle cx="155" cy="95" r="28" fill="#f1d5c4" stroke="#111" stroke-width="2.5"/>`;
-    if(state.third){
+    if (state.third) {
       out += `<circle cx="155" cy="82" r="7" fill="#c8102e" stroke="#111" stroke-width="1.5"/>`;
     }
     out += `<path d="M110 295 L125 128 L185 128 L205 295 Z" fill="#11131a" stroke="#ef4444" stroke-width="2"/>`;
-    out += `<circle cx="145" cy="185" r="12" fill="#dc2626" stroke="#fff" stroke-width="1.5"/>`;
-    out += `<circle cx="172" cy="235" r="10" fill="#dc2626" stroke="#fff" stroke-width="1.5"/>`;
-    out += `</g>`;
-    out += `<g id="danzo-body">`;
-    out += `<circle cx="445" cy="100" r="27" fill="#e7c6b3" stroke="#111" stroke-width="2.5"/>`;
-    out += `<rect x="424" y="88" width="24" height="12" fill="#f8fafc" stroke="#475569"/>`;
-    out += `<path d="M405 295 L418 132 L472 132 L486 295 Z" fill="#334155" stroke="#0f172a" stroke-width="2"/>`;
-    if(state.activeSkill && state.blocked){
-      out += `<circle cx="400" cy="180" r="46" fill="none" stroke="#4ade80" stroke-width="5" stroke-dasharray="12 6"/>`;
-    }
-    out += `</g>`;
-    if(state.activeSkill){
-      out += `<line x1="178" y1="120" x2="420" y2="155" stroke="#ef4444" stroke-width="6" opacity="0.85"/>`;
-    }
-  }
-  svg.innerHTML = out;
-  document.getElementById("btnThird").textContent = `Tercer ojo (Madara): ${state.third?"ON":"OFF"}`;
