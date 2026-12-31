@@ -95,6 +95,8 @@
 </div>
 
 <script>
+  window.onerror = (m, s, l) => { document.getElementById("statusTxt").textContent = "ERROR L" + l + ": " + m; };
+  
 const EMOTIONS = Array.of("amor", "tristeza", "odio", "odio contenido", "pérdida", "miedo");
 const EMO_COLOR = new Map(Array.of(
   Array.of("amor", "#ff4d6d"),
